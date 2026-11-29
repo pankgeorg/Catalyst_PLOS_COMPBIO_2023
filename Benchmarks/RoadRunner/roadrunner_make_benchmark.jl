@@ -54,12 +54,13 @@ function benchmark_model(model, lengs, methodName)
     RoadRunner.setCurrentIntegrator(model, integrator)
     RoadRunner.setCurrentIntegratorParameterBoolean(model, "variable_step_size", 0)
     RoadRunner.setNumPoints(model, BENCHMARK_TIME_POINTS)
-    RoadRunner.setTimeCourseSelectionList(model, join(["time"; RoadRunner.getFloatingSpeciesIds(model)], ","))
+    species = RoadRunner.getFloatingSpeciesIds(model)
+    RoadRunner.setTimeCourseSelectionList(model, join(["time"; species], ","))
     selections = RoadRunner.getTimeCourseSelectionList(model)
     configuration = (
         integrator = RoadRunner.getCurrentIntegratorName(model),
         time_points = BENCHMARK_TIME_POINTS,
-        state_count = length(selections) - 1,
+        state_count = length(species),
         selections = selections,
     )
 
@@ -73,7 +74,17 @@ function benchmark_model(model, lengs, methodName)
     end
 
     simulate = is_ode ? ode_simulate_model : ssa_simulate_model
+    expected_shape = (BENCHMARK_TIME_POINTS, 1 + length(species))
     benchmarks = map(lengs) do l
+        output = simulate(model, l)
+        description = "RoadRunner $methodName at horizon $l"
+        size(output) == expected_shape ||
+            error("$description returned output shape $(size(output)), expected $expected_shape")
+        times = (output[1, 1], output[end, 1])
+        times == (0.0, l) ||
+            error("$description returned times $(collect(times)), expected $([0.0, l])")
+        all(isfinite, @view(output[:, 2:end])) ||
+            error("$description returned nonfinite species states")
         @benchmark $simulate($model, $l)
     end
     return benchmarks, configuration

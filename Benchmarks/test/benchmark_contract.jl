@@ -105,7 +105,6 @@ cd(() -> include(driver), runner_dir)
         @test size(output, 2) > 0 && RoadRunner.getTimeCourseSelectionList(model) == ["time", "A", "B"]
         times = size(output, 2) >= 1 ? output[:, 1] : Float64[]
         saved_states = [row[2:end] for row in eachrow(output)]
-        RoadRunner.freeRRInstance(model)
     else
         if is_ode
             problem = remake(oprob; tspan = (0.0, 1.0))
@@ -134,4 +133,29 @@ cd(() -> include(driver), runner_dir)
         @test !isempty(saved_states[end]) && 0 <= first(saved_states[end]) <= 16
         @test saved_states[end] != saved_states[1]
     end
+end
+
+if backend == "RoadRunner" && is_ode
+    const invalid_result = Ref{Matrix{Float64}}()
+    # Leave the first horizon valid and substitute the result at the second horizon.
+    function ode_simulate_model(::Ptr{Nothing}, l)
+        return l == 2.0 ? invalid_result[] : [0.0 16.0 8.0; l 15.0 9.0]
+    end
+
+    @testset "RoadRunner rejects invalid results before timing" begin
+        for (output, message) in (
+                ([0.0 16.0 8.0], "returned output shape (1, 3), expected (2, 3)"),
+                ([0.1 16.0 8.0; 2.0 15.0 9.0], "returned times [0.1, 2.0], expected [0.0, 2.0]"),
+                ([0.0 16.0 8.0; 1.5 15.0 9.0], "returned times [0.0, 1.5], expected [0.0, 2.0]"),
+                ([0.0 16.0 8.0; 2.0 NaN 9.0], "returned nonfinite species states"),
+            )
+            invalid_result[] = output
+            expected = ErrorException("RoadRunner ODE at horizon 2.0 $message")
+            @test_throws expected Base.invokelatest(benchmark_model, model, [0.5, 2.0], "ODE")
+        end
+    end
+end
+
+if backend == "RoadRunner"
+    RoadRunner.freeRRInstance(model)
 end

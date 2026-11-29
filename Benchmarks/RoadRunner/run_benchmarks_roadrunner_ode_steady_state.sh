@@ -7,6 +7,8 @@
 #SBATCH --exclusive=user
 #SBATCH --mem-per-cpu=192000MB
 
+set -e
+
 JULIA_THREADS_TO_USE=1
 
 echo "Starts benchmark runs on the multistate model."

@@ -77,13 +77,13 @@ default(framestyle = :box, legendfontsize = 12, guidefontsize = 12, titlefontsiz
 # SSA comparison plot.
 plot(catalyst_multistate.lengs, catalyst_multistate.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (RSSA, via JumpProcesses)")
 plot!(rr_multistate.lengs, rr_multistate.medians, ; xaxis = :log10, yaxis = :log10, lw = 4, label = "RoadRunner (Direct)", title = "Multistate SSA benchmarks")
-multistate_ssa_plot = plot!(catalyst_multistate.lengs, catalyst_multistate_direct.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (Direct, via JumpProcesses)", xguide = "Model (physical) final time (s)", yguide = "Simulation runtime (ms)")
+multistate_ssa_plot = plot!(catalyst_multistate_direct.lengs, catalyst_multistate_direct.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (Direct, via JumpProcesses)", xguide = "Model (physical) final time (s)", yguide = "Simulation runtime (ms)")
 
-plot(catalyst_multisite2.lengs, catalyst_multisite2.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (Direct, via JumpProcesses)")
+plot(catalyst_multisite2.lengs, catalyst_multisite2.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (RSSA, via JumpProcesses)")
 plot!(rr_multisite2.lengs, rr_multisite2.medians, ; xaxis = :log10, yaxis = :log10, lw = 4, label = "RoadRunner (Direct)", xguide = "Model (physical) final time (s)", title = "Multisite2 SSA benchmarks", yguide = "Simulation runtime (ms)")
-multisite2_ssa_plot = plot!(catalyst_multisite2.lengs, catalyst_multisite2_direct.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (Direct, via JumpProcesses)", xguide = "Model (physical) final time (s)", yguide = "Simulation runtime (ms)")
+multisite2_ssa_plot = plot!(catalyst_multisite2_direct.lengs, catalyst_multisite2_direct.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (Direct, via JumpProcesses)", xguide = "Model (physical) final time (s)", yguide = "Simulation runtime (ms)")
 
-plot(catalyst_egfr_net.lengs, catalyst_egfr_net.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "JumpProcesses (RSSA)")
+plot(catalyst_egfr_net.lengs, catalyst_egfr_net.medians; xaxis = :log10, yaxis = :log10, lw = 4, label = "Catalyst (RSSACR, via JumpProcesses)")
 plot!(rr_egfr_net.lengs, rr_egfr_net.medians, ; xaxis = :log10, yaxis = :log10, lw = 4, label = "RoadRunner (Direct)", xguide = "Model (physical) final time (s)", title = "Egfr_net SSA benchmarks", yguide = "Simulation runtime (ms)")
 egfr_net_ssa_plot = plot!(catalyst_egfr_net_direct.lengs, catalyst_egfr_net_direct.medians; xaxis = :log10, yaxis = :log10, lw = 4, legend = :bottomright, label = "Catalyst (Direct, via JumpProcesses)", xguide = "Model (physical) final time (s)", yguide = "Simulation runtime (ms)")
 
@@ -91,14 +91,25 @@ plot_ssa = plot(multistate_ssa_plot, multisite2_ssa_plot, egfr_net_ssa_plot, lay
 savefig(plot_ssa, "Benchmark_results/roadrunner_comparison_ssa.png")
 
 # ODE comparison plot.
-plot([1], [catalyst_ode_multistate]; color = 1, label = "Catalyst (via OrdinaryDiffEq)", seriestype = :bar, fillrange = 0.09, yaxis = :log10)
-multistate_ode_plot = plot!([2], [rr_ode_multistate]; color = 2, label = "RoadRunner", fillrange = 0.09, seriestype = :bar, yaxis = :log10, xtick = [], title = "Multistate ODE benchmarks", yguide = "Simulation runtime (ms)", ylimit = (0.09, 1.01))
+function ode_panel(catalyst, rr, title)
+    medians = (catalyst, rr)
+    all(value -> value isa Real && !(value isa Bool) && isfinite(value) && value > 0, medians) ||
+        error("$title requires finite, positive medians")
+    low, high = extrema(medians)
+    baseline = low / 2
+    panel = plot(
+        [1], [catalyst]; color = 1, label = "Catalyst (via OrdinaryDiffEq)",
+        seriestype = :bar, fillrange = baseline, yaxis = :log10, ylims = (baseline, 2 * high)
+    )
+    return plot!(
+        panel, [2], [rr]; color = 2, label = "RoadRunner", fillrange = baseline, seriestype = :bar,
+        xtick = [], title = title, yguide = "Simulation runtime (ms)"
+    )
+end
 
-plot([1], [catalyst_ode_multisite2]; color = 1, label = "Catalyst (via OrdinaryDiffEq)", seriestype = :bar, fillrange = 0.09, yaxis = :log10, ylimit = (0.09, 10.01))
-multisite2_ode_plot = plot!([2], [rr_ode_multisite2]; color = 2, label = "RoadRunner", fillrange = 0.09, seriestype = :bar, yaxis = :log10, xtick = [], title = "Multisite2 ODE benchmarks", yguide = "Simulation runtime (ms)", ylimit = (0.09, 10.01))
-
-plot([1], [catalyst_ode_egfr_net]; color = 1, label = "Catalyst (via OrdinaryDiffEq)", seriestype = :bar, yaxis = :log10, fillrange = 9.0, ylimit = (9.0, 1001.0))
-egfr_net_ode_plot = plot!([2], [rr_ode_egfr_net]; color = 2, label = "RoadRunner", seriestype = :bar, yaxis = :log10, fillrange = 9.0, xtick = [], title = "Egfr_net ODE benchmarks", yguide = "Simulation runtime (ms)", ylimit = (9.0, 1001.0))
+multistate_ode_plot = ode_panel(catalyst_ode_multistate, rr_ode_multistate, "Multistate ODE benchmarks")
+multisite2_ode_plot = ode_panel(catalyst_ode_multisite2, rr_ode_multisite2, "Multisite2 ODE benchmarks")
+egfr_net_ode_plot = ode_panel(catalyst_ode_egfr_net, rr_ode_egfr_net, "Egfr_net ODE benchmarks")
 
 plot_ode = plot(multistate_ode_plot, multisite2_ode_plot, egfr_net_ode_plot, layout = (1, 3), size = (1500, 450), left_margin = 10Plots.Measures.mm, top_margin = 6Plots.Measures.mm)
 savefig(plot_ode, "Benchmark_results/roadrunner_comparison_ode.png")
